@@ -77,17 +77,27 @@ public func av_audio_unit_instantiate(
         componentFlags,
         componentFlagsMask
     )
+    final class InstantiateOutcome: @unchecked Sendable {
+        let lock = NSLock()
+        var unit: AVAudioUnit?
+        var error: Error?
+    }
     let semaphore = DispatchSemaphore(value: 0)
-    var instantiatedUnit: AVAudioUnit?
-    var instantiateError: Error?
+    let outcome = InstantiateOutcome()
     AVAudioUnit.instantiate(with: description, options: AudioComponentInstantiationOptions(rawValue: optionsRaw)) {
         audioUnit,
         error in
-        instantiatedUnit = audioUnit
-        instantiateError = error
+        outcome.lock.lock()
+        outcome.unit = audioUnit
+        outcome.error = error
+        outcome.lock.unlock()
         semaphore.signal()
     }
     semaphore.wait()
+    outcome.lock.lock()
+    let instantiatedUnit = outcome.unit
+    let instantiateError = outcome.error
+    outcome.lock.unlock()
     if let instantiatedUnit {
         return Unmanaged.passRetained(instantiatedUnit).toOpaque()
     }
